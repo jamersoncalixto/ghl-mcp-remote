@@ -63,10 +63,14 @@ export function registerCalendarTools(server: McpServer): void {
     "ghl_appointments_list",
     {
       title: "List Appointments",
-      description: "Lists calendar events and appointments in a subaccount within a date range (timestamps in ms).",
+      description:
+        "Lists calendar events and appointments in a subaccount within a date range (timestamps in ms). " +
+        "GHL requires one of calendarId, userId, or groupId.",
       inputSchema: {
         locationId: locationIdField,
         calendarId: z.string().optional(),
+        userId: z.string().optional().describe("List events for this user (team member) instead of a calendar"),
+        groupId: z.string().optional().describe("List events for a calendar group"),
         startTime: z.number().describe("Start of range, epoch ms"),
         endTime: z.number().describe("End of range, epoch ms"),
       },
@@ -74,6 +78,9 @@ export function registerCalendarTools(server: McpServer): void {
     },
     withErrorHandling(async (args: Record<string, unknown>) => {
       const { locationId, ...rest } = args as { locationId: string; [key: string]: unknown };
+      if (!rest.calendarId && !rest.userId && !rest.groupId) {
+        throw new Error("Pass one of calendarId, userId, or groupId (use ghl_calendars_list to find calendar IDs).");
+      }
       const data = await ghlRequest({
         method: "GET",
         path: "/calendars/events",
@@ -114,8 +121,17 @@ export function registerCalendarTools(server: McpServer): void {
         startTime: z.string().describe("ISO 8601 string, e.g. 2026-08-01T14:00:00-03:00"),
         endTime: z.string().describe("ISO 8601 string"),
         title: z.string().optional(),
-        appointmentStatus: z.enum(["new", "confirmed", "cancelled", "showed", "noshow"]).optional(),
-        additionalFields: z.record(z.any()).optional(),
+        appointmentStatus: z.enum(["new", "confirmed", "cancelled", "showed", "noshow", "invalid"]).optional(),
+        assignedUserId: z.string().optional().describe("User (team member) the appointment is assigned to"),
+        ignoreFreeSlotValidation: z
+          .boolean()
+          .optional()
+          .describe("Book even if the time is not an open slot in the calendar"),
+        toNotify: z.boolean().optional().describe("Send the calendar's notifications/automations (default true)"),
+        additionalFields: z
+          .record(z.any())
+          .optional()
+          .describe("Other fields accepted by the API, e.g. description, address, meetingLocationType"),
       },
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -139,7 +155,9 @@ export function registerCalendarTools(server: McpServer): void {
     "ghl_appointments_update",
     {
       title: "Update Appointment",
-      description: "Updates fields of an existing appointment (time, status, title, etc.).",
+      description:
+        "Updates fields of an existing appointment. Accepted fields: title, startTime, endTime (ISO 8601), " +
+        "appointmentStatus (new|confirmed|cancelled|showed|noshow|invalid), assignedUserId, calendarId, description, address, toNotify, ignoreFreeSlotValidation.",
       inputSchema: { locationId: locationIdField, appointmentId: z.string(), fields: z.record(z.any()) },
       annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },

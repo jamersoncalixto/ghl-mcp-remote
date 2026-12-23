@@ -10,10 +10,14 @@ export function registerConversationTools(server: McpServer): void {
     "ghl_conversations_list",
     {
       title: "List Conversations",
-      description: "List conversations (SMS/Email/etc.) in a subaccount, optionally filtering by contact.",
+      description:
+        "List conversations (SMS/Email/etc.) in a subaccount, most recent first, optionally filtering by contact, text, assigned user, or read status.",
       inputSchema: {
         locationId: locationIdField,
         contactId: z.string().optional(),
+        query: z.string().optional().describe("Search text (contact name, email, phone)"),
+        assignedTo: z.string().optional().describe("User ID the conversation is assigned to"),
+        status: z.enum(["all", "read", "unread", "starred", "recents"]).optional(),
         limit: z.number().int().min(1).max(100).default(20),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
@@ -83,8 +87,9 @@ export function registerConversationTools(server: McpServer): void {
         locationId: locationIdField,
         contactId: z.string(),
         type: z.enum(["SMS", "Email"]),
-        message: z.string().describe("Message body (text for SMS, text/HTML for Email)"),
+        message: z.string().describe("Message body (plain text for SMS; HTML or plain text for Email)"),
         subject: z.string().optional().describe("Subject line (required for Email)"),
+        emailFrom: z.string().optional().describe("Sender for Email, e.g. 'Name <user@domain.com>' (defaults to the subaccount's)"),
       },
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -95,18 +100,28 @@ export function registerConversationTools(server: McpServer): void {
         type,
         message,
         subject,
+        emailFrom,
       }: {
         locationId: string;
         contactId: string;
         type: "SMS" | "Email";
         message: string;
         subject?: string;
+        emailFrom?: string;
       }) => {
+        if (type === "Email" && !subject) {
+          throw new Error("subject is required when type is Email.");
+        }
+        // Per the API spec, an Email body goes in `html`; `message` is kept as the plain-text fallback.
+        const body =
+          type === "Email"
+            ? { type, contactId, subject, html: message, message, emailFrom }
+            : { type, contactId, message };
         const data = await ghlRequest({
           method: "POST",
           path: "/conversations/messages",
           locationId,
-          body: { type, contactId, message, subject },
+          body,
         });
         return toolResult(data);
       },

@@ -28,17 +28,37 @@ export function registerFormTools(server: McpServer): void {
       inputSchema: {
         locationId: locationIdField,
         formId: z.string(),
+        query: z.string().optional().describe("Search submissions by contact name, email, or phone"),
+        startAt: z.string().optional().describe("Only submissions on/after this date, YYYY-MM-DD"),
+        endAt: z.string().optional().describe("Only submissions on/before this date, YYYY-MM-DD"),
+        page: z.number().int().min(1).default(1),
         limit: z.number().int().min(1).max(100).default(20),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(
-      async ({ locationId, formId, limit }: { locationId: string; formId: string; limit: number }) => {
+      async ({
+        locationId,
+        formId,
+        query,
+        startAt,
+        endAt,
+        page,
+        limit,
+      }: {
+        locationId: string;
+        formId: string;
+        query?: string;
+        startAt?: string;
+        endAt?: string;
+        page: number;
+        limit: number;
+      }) => {
         const data = await ghlRequest({
           method: "GET",
           path: "/forms/submissions",
           locationId,
-          query: { locationId, formId, limit },
+          query: { locationId, formId, q: query, startAt, endAt, page, limit },
         });
         return toolResult(data);
       },

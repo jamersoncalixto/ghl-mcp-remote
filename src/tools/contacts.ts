@@ -10,21 +10,45 @@ export function registerContactTools(server: McpServer): void {
     "ghl_contacts_search",
     {
       title: "Search Contacts",
-      description: "Search or list contacts in a subaccount with optional query text filtering.",
+      description:
+        "Search or list contacts in a subaccount. `query` matches name, email, phone, or company. " +
+        "For advanced filtering (by tag, custom field, date added, etc.) pass `filters` in the GHL Search Contacts format, " +
+        'e.g. [{"field":"tags","operator":"contains","value":"lead"}]. Results are paginated: pass page=2, 3, ... to get more.',
       inputSchema: {
         locationId: locationIdField,
-        query: z.string().optional().describe("Search text (name, email, phone)"),
+        query: z.string().optional().describe("Search text (name, email, phone, company)"),
+        filters: z.array(z.record(z.any())).optional().describe("Advanced filters (GHL POST /contacts/search format)"),
+        sort: z
+          .array(z.object({ field: z.string(), direction: z.enum(["asc", "desc"]) }))
+          .optional()
+          .describe('e.g. [{"field":"dateAdded","direction":"desc"}]'),
+        page: z.number().int().min(1).default(1),
         limit: z.number().int().min(1).max(100).default(20),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(
-      async ({ locationId, query, limit }: { locationId: string; query?: string; limit: number }) => {
+      async ({
+        locationId,
+        query,
+        filters,
+        sort,
+        page,
+        limit,
+      }: {
+        locationId: string;
+        query?: string;
+        filters?: Record<string, unknown>[];
+        sort?: { field: string; direction: "asc" | "desc" }[];
+        page: number;
+        limit: number;
+      }) => {
+        // GET /contacts/ is deprecated by GHL; POST /contacts/search is the supported replacement.
         const data = await ghlRequest({
-          method: "GET",
-          path: "/contacts/",
+          method: "POST",
+          path: "/contacts/search",
           locationId,
-          query: { locationId, query, limit },
+          body: { locationId, query, filters, sort, page, pageLimit: limit },
         });
         return toolResult(data);
       },

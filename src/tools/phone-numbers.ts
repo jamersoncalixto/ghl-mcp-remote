@@ -55,9 +55,8 @@ export function registerPhoneNumberTools(server: McpServer): void {
       description: "Lists active phone numbers provisioned in a subaccount.",
       inputSchema: {
         locationId: locationIdField,
-        page: z.number().int().min(0).default(0),
-        pageSize: z.number().int().min(1).max(1000).default(50),
         searchFilter: z.string().optional().describe("Filter by number substring"),
+        skipNumberPool: z.boolean().optional().describe("Exclude numbers that belong to a number pool (GHL default: true)"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

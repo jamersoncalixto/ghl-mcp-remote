@@ -10,15 +10,19 @@ export function registerCustomFieldTools(server: McpServer): void {
     "ghl_custom_fields_list",
     {
       title: "List Custom Fields",
-      description: "Lists contact custom fields configured in a subaccount.",
-      inputSchema: { locationId: locationIdField },
+      description: "Lists custom fields configured in a subaccount (contact and opportunity fields; pass model to narrow it).",
+      inputSchema: {
+        locationId: locationIdField,
+        model: z.enum(["contact", "opportunity", "all"]).default("all"),
+      },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    withErrorHandling(async ({ locationId }: { locationId: string }) => {
+    withErrorHandling(async ({ locationId, model }: { locationId: string; model: string }) => {
       const data = await ghlRequest({
         method: "GET",
         path: `/locations/${locationId}/customFields`,
         locationId,
+        query: { model },
       });
       return toolResult(data);
     }),
@@ -28,14 +32,38 @@ export function registerCustomFieldTools(server: McpServer): void {
     "ghl_custom_fields_create",
     {
       title: "Create Custom Field",
-      description: "Creates a new contact custom field in a subaccount.",
+      description: "Creates a new custom field (on contacts by default, or on opportunities) in a subaccount.",
       inputSchema: {
         locationId: locationIdField,
         name: z.string(),
         dataType: z
-          .enum(["TEXT", "LARGE_TEXT", "NUMERICAL", "PHONE", "MONETARY", "CHECKBOX", "SINGLE_OPTIONS", "MULTIPLE_OPTIONS", "DATE", "TEXTBOX_LIST", "FILE_UPLOAD", "RADIO"])
-          .describe("Data type accepted by GHL Custom Fields API"),
-        options: z.array(z.string()).optional().describe("Options for multiple choice field types"),
+          .enum([
+            "TEXT",
+            "LARGE_TEXT",
+            "NUMERICAL",
+            "PHONE",
+            "MONETORY", // sic: GHL's API spells it this way
+            "CHECKBOX",
+            "SINGLE_OPTIONS",
+            "MULTIPLE_OPTIONS",
+            "FLOAT",
+            "TIME",
+            "DATE",
+            "DATE_TIME",
+            "TEXTBOX_LIST",
+            "FILE_UPLOAD",
+            "SIGNATURE",
+            "RADIO",
+            "URL",
+            "RICH_TEXT",
+          ])
+          .describe("Data type accepted by GHL Custom Fields API (note: money is 'MONETORY', as GHL spells it)"),
+        model: z.enum(["contact", "opportunity"]).default("contact"),
+        placeholder: z.string().optional(),
+        options: z
+          .array(z.string())
+          .optional()
+          .describe("Options for SINGLE_OPTIONS, MULTIPLE_OPTIONS, CHECKBOX and RADIO fields"),
       },
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -84,7 +112,7 @@ export function registerCustomFieldTools(server: McpServer): void {
     "ghl_custom_values_list",
     {
       title: "List Custom Values",
-      description: "Lists custom values configured in a subaccount.",
+      description: "Lists custom values (the {{ custom_values.* }} merge fields) configured in a subaccount.",
       inputSchema: { locationId: locationIdField },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
